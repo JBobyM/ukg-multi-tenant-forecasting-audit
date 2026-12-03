@@ -1,131 +1,80 @@
 # UKG teardown: does the shared model know when it might be wrong?
 
-UKG wrote two engineering posts about forecasting across customers with one
-shared model. The results look good, but both posts only report point error.
-Nobody checks the prediction intervals. So I rebuilt their setup on public
-grocery data and added the part they left out: per-tenant coverage, including
-on a customer the model had never seen.
+UKG published two engineering posts about forecasting across customers with one shared model. The results look promising, but both focus on point-forecast accuracy. I wanted to investigate another question: how reliable are the prediction intervals, particularly for customers the model has never seen?
+
+I rebuilt a similar setup using public grocery sales data and added an evaluation of per-tenant coverage, including on unseen stores.
 
 ![Per-tenant coverage of 90% conformal intervals: in-distribution stores (left), held-out tenants before and after recalibration (right)](results/plots/coverage_by_store.png)
 
-No UKG data or models here. Their numbers are quoted from their posts.
-Everything else comes from the code in this repo.
+This is an independent experiment. I don't have access to UKG's internal data or models. Their results are quoted from their public posts; everything else comes from this repository.
 
 ## What UKG published
 
-Two posts, both from May 2026:
+Two posts from May 2026 motivated this project:
 
-1. "Foundation Models for Workforce Management"
-   (https://www.ukg.com/company/newsroom/engineering-blog/foundation-models-workforce-management)
-   A shared Transformer trained on five retail customers beat a traditional
-   ML baseline on four of them. On a sixth, unseen customer, it still beat a
-   model trained on that customer's own data.
-2. "Building Generalizable Labor Intelligence"
-   (https://www.ukg.com/company/newsroom/engineering-blog/building-generalizable-labor-intelligence)
-   A gradient-boosted model with special-event features, and one unified
-   model across two grocery retailers that matched per-retailer models
-   within a point or two.
+1. [Foundation Models for Workforce Management](https://www.ukg.com/company/newsroom/engineering-blog/foundation-models-workforce-management): A shared Transformer trained across five retail customers beat a traditional ML baseline on four. It also outperformed a customer-specific model on a sixth, unseen customer.
+2. [Building Generalizable Labor Intelligence](https://www.ukg.com/company/newsroom/engineering-blog/building-generalizable-labor-intelligence): UKG describes gradient-boosted forecasting and a unified model across two grocery retailers that performed close to separate retailer-specific models.
 
-Neither post reports intervals, calibration, or coverage. Neither looks at
-the one customer where the shared model lost. That matters if the forecast
-drives staffing. Under-forecast and the store is short-staffed. Over-forecast
-and you burn labor budget. I wanted to see which one happens, and for whom.
+Neither post reports prediction-interval coverage or calibration. That matters for staffing: under-forecasting can leave a store short-staffed, while over-forecasting wastes labor budget. I wanted to see whether a shared model's uncertainty estimates are as reliable for individual tenants as they look overall.
 
 ## What I built
 
-I used the Corporación Favorita grocery data from Kaggle (train.csv,
-stores.csv, holidays_events.csv), via a public mirror:
-https://huggingface.co/datasets/t4tiana/store-sales-time-series-forecasting
+I used the Corporación Favorita grocery sales dataset from Kaggle, through a [public Hugging Face mirror](https://huggingface.co/datasets/t4tiana/store-sales-time-series-forecasting).
 
-54 stores, 33 product families, daily sales from 2016 onward in my window
-(about 1.05M rows). Stores are the tenants. Promotions and holidays play
-the role of UKG's special events.
+The experiment covers 54 stores, 33 product families, and about 1.05 million daily sales rows. I treat each store as a tenant, with promotions and holidays serving as special-event features.
 
-Two LightGBM setups, trained on log1p(sales):
+I compared two LightGBM setups, both trained on `log1p(sales)`:
 
-- one model per store
-- one unified model for all stores, with store identity, type, and cluster
-  as features
+- One model per store.
+- One unified model across all stores, using store identity, type, and cluster as features.
 
-Features are lags (7, 14, 28 days), rolling means, calendar fields,
-promotion counts, and holiday flags. Train to March 2017, calibrate on
-April-May, test June 29 to August 15.
+Features include 7-, 14-, and 28-day lags, rolling means, calendar fields, promotion counts, and holiday flags. Training runs through March 2017, calibration uses April–May, and testing covers June 29 to August 15.
 
-For the zero-shot test, I held out nine stores (every sixth one) from the
-unified model's training completely. It had never seen them. That's my
-stand-in for UKG's unseen customer.
+For the zero-shot experiment, I excluded nine stores (every sixth store) from unified-model training. The model had never seen their sales data. This is my stand-in for an unseen customer.
 
-Intervals are split-conformal, built on the log scale. I tried three
-versions: one pooled quantile for everyone, the same pooled quantile on the
-held-out stores, and a per-tenant version where only the quantile is
-re-estimated on the new store's first 28 days. Model frozen. Think of it as
-a LoRA-style adapter, except it only adjusts the uncertainty, not the
-weights.
+I built split-conformal intervals on the log scale and compared pooled calibration with tenant-specific recalibration. For the latter, the forecasting model stays frozen; I re-estimate only the calibration quantile using the new store's first 28 days.
 
-Scoring is RMSLE (the Kaggle metric for this data), with volume-weighted
-WAPE alongside.
+It's a similar idea to UKG's LoRA adapters: keep the shared model frozen, adjust only a small tenant-specific piece. Here that piece is the calibration quantile instead of model weights.
+
+I report RMSLE and volume-weighted WAPE for point forecasts, alongside empirical coverage and interval width for the prediction intervals.
 
 ## What I found
 
-On point error, UKG's story holds up. The unified model beat the per-store
-models on all 45 in-distribution stores (mean RMSLE 0.372 vs 0.489) and on
-6 of the 9 unseen stores (0.380 vs 0.408). Honest caveat: on WAPE the
-zero-shot comparison is a tie, 0.150 vs 0.150. The RMSLE win comes from the
-smaller product families, not the big sellers.
+The unified model beat the store-specific models on all 45 in-distribution stores: mean RMSLE was 0.372 versus 0.489. On the nine unseen stores, it performed better on six, with RMSLE of 0.380 versus 0.408.
+
+There is a caveat: zero-shot WAPE was tied at 0.150 for both approaches. The RMSLE improvement came mainly from smaller product families, not the biggest sellers.
 
 ![Unified vs per-store RMSLE by store: negative means unified is better, red bars are held-out tenants](results/plots/point_error_diff_by_store.png)
 
-Coverage is the interesting part. Pooled, the zero-shot intervals look
-fine: 91.4% coverage on 90% intervals, almost the same as in-distribution
-(91.2%). Per tenant, it's a spread, not a number: 86.7% to 95.3% across the
-nine unseen stores. One tenant misses almost twice as often as promised.
-Another gets intervals it doesn't need. The average hides both.
+Coverage is more interesting. Pooled 90% intervals achieved 91.2% coverage in-distribution and 91.4% on unseen stores. But coverage across those nine stores ranged from 86.7% to 95.3%. The average hides tenants whose intervals miss too often and others whose intervals are wider than necessary.
 
-The 28-day recalibration fixes a good chunk of that. Mean coverage error
-drops from 2.5 to 1.1 points at the 90% level, and the intervals get
-slightly narrower, not wider. Coverage also splits by row type: event and
-promotion rows covered at 95.2%, ordinary rows at 88.3%. One pooled quantile
-doesn't fit both.
+Using the first 28 days of a new store's data for recalibration reduced mean absolute coverage error from 2.5 to 1.1 percentage points. The intervals also became slightly narrower. Coverage differed by observation type: 95.2% on event and promotion rows, compared with 88.3% on ordinary rows.
 
-Two stores tell the story:
+Two stores illustrate the difference:
 
-- Store 24 is where transfer lost, by 2.9%. It's the second-largest held-out
-  store and the most stable one. Its own-data model was already the best of
-  the nine, so pooled data mostly added variance.
-- Store 18 is the opposite. Most volatile held-out store, lots of zero-sales
-  days, big holiday lift. There the unified model won by 35.9%.
+- **Store 24:** The unified model was 2.9% worse. This was the second-largest held-out store and the most stable one. Its own-data model was already strong.
+- **Store 18:** The unified model was 35.9% better. It was the most volatile held-out store, with many zero-sales days and a strong holiday effect.
 
-Sharing helps most where a tenant's own data is thin or messy. UKG's
-four-out-of-five result probably has the same shape, and the fifth customer
-is the one I'd want to read about.
+Sharing data helped most where a store's own history was less informative. It didn't help everyone.
 
-Full numbers: `results/results_summary.md`, the CSVs in `results/`, and
-`results/plots/`.
+Full results are in `results/results_summary.md`, the CSVs in `results/`, and the plots in `results/plots/`.
 
 ## Limitations
 
-- These stores belong to one chain. They share promotions, holidays, and
-  supply chains, so transfer here is probably easier than across UKG's
-  separate customers. Read the zero-shot results as a best case.
-- The per-store models got a smaller LightGBM config (250 rounds vs 600) to
-  keep the 54-model run fast on CPU. Some of the in-distribution margin may
-  come from that, not from sharing. Zero-shot, I'd call the unified model
-  competitive, not dominant.
-- One holdout group, one test window. Coverage per store is estimated from
-  1,584 rows, so give or take about 1.5 points of noise.
-- I didn't replicate the Transformer half of UKG's first post. I stuck to
-  the GBDT and unified-model results, since those are the ones with numbers
-  a public dataset can actually check.
+- All stores belong to one grocery chain and share promotions, holidays, and supply chains. Transfer here is probably easier than across unrelated UKG customers.
+- Store-specific models used 250 boosting rounds versus 600 for the unified model, to keep the 54-model run manageable on CPU. Some of the in-distribution improvement may come from this difference. On zero-shot performance, I'd call the unified model competitive, not dominant.
+- I used one holdout group and one test window. Store-level coverage is estimated from 1,584 rows, with roughly 1.5 percentage points of sampling noise.
+- I didn't reproduce the Transformer experiment. I focused on the gradient-boosted and unified-model results that could be examined with public data.
 
 ## Run it
+
+Download `train.csv`, `stores.csv`, and `holidays_events.csv` from the [dataset mirror](https://huggingface.co/datasets/t4tiana/store-sales-time-series-forecasting) and place them in `data/`. The files aren't committed to this repository (about 122 MB).
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-# place train.csv, stores.csv, holidays_events.csv in data/
-# (source linked above; data files are not committed, ~122 MB total)
 .venv/bin/python src/run_pipeline.py   # about 10 minutes on a small VM
 .venv/bin/python src/make_plots.py
 ```
 
-Outputs land in `results/`: summaries, per-store CSVs, and plots.
+Outputs go to `results/`: summaries, per-store CSVs, and plots.
