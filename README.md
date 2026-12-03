@@ -42,7 +42,7 @@ I report RMSLE and WAPE weighted by volume for point forecasts, alongside empiri
 
 The unified model beat the models trained for each store on all 45 stores that were part of training: mean RMSLE was 0.372 versus 0.489. On the nine unseen stores, it performed better on six, with RMSLE of 0.380 versus 0.408.
 
-On WAPE, though, the two approaches tied at 0.150 on the unseen stores. The RMSLE improvement came mainly from smaller product families, not the biggest sellers.
+On WAPE, though, the two approaches tied at 0.150 on the unseen stores. The RMSLE improvement came mainly from smaller product families.
 
 ![Unified model versus a separate model for each store, RMSLE by store: negative means the unified model is better, red bars are stores left out of training](results/plots/point_error_diff_by_store.png)
 
@@ -62,7 +62,7 @@ Full results are in `results/results_summary.md`, the CSVs in `results/`, and th
 ## Limitations
 
 - All stores belong to one grocery chain and share promotions, holidays, and supply chains. Transfer here is probably easier than across unrelated UKG customers.
-- The models trained for each store used 250 boosting rounds versus 600 for the unified model, to keep the run with 54 models manageable on CPU. Some of the improvement on stores used in training may come from this difference. On the unseen stores, I'd call the unified model competitive, not dominant.
+- The models trained for each store used 250 boosting rounds versus 600 for the unified model, to keep the run with 54 models manageable on CPU. Some of the improvement on stores used in training may come from this difference. On the unseen stores, I'd call the unified model competitive.
 - I used one holdout group and one test window. Coverage for each store is estimated from 1,584 rows, with roughly 1.5 percentage points of sampling noise.
 - I didn't reproduce the Transformer experiment. I focused on the gradient boosting and unified model results that could be examined with public data.
 
