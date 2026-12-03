@@ -1,0 +1,13 @@
+,value
+cov80_indist_global,0.82168911335578
+width80_indist_global_rel,0.9364840438800024
+cov90_indist_global,0.9117985409652076
+width90_indist_global_rel,1.4279153371440656
+cov80_heldout_zeroshot,0.8164983164983165
+width80_heldout_zeroshot_rel,0.938683055674028
+cov90_heldout_zeroshot,0.9137906846240179
+width90_heldout_zeroshot_rel,1.428877656616119
+cov80_heldout_recal,0.8075897867564534
+width80_heldout_recal_rel,0.9069879523465224
+cov90_heldout_recal,0.9052328843995511
+width90_heldout_recal_rel,1.374718646375512
