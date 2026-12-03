@@ -28,6 +28,8 @@ I compared two LightGBM setups, both trained on `log1p(sales)`:
 - One model per store.
 - One unified model across all stores, using store identity, type, and cluster as features.
 
+![How the experiment is set up: Favorita data flows through feature engineering into a model trained for each store and one unified model, followed by calibration, recalibration, and evaluation](results/plots/pipeline.png)
+
 Features include lags of 7, 14, and 28 days, rolling means, calendar fields, promotion counts, and holiday flags. Training runs through March 2017, calibration uses April and May, and testing covers June 29 to August 15.
 
 For the test on unseen stores, I excluded nine stores (every sixth store) from training the unified model. The model had never seen their sales data. This is how I represent an unseen customer.
