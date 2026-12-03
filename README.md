@@ -6,6 +6,8 @@ reproduce UKG's qualitative results. The contribution is the scoreboard
 their posts leave out: prediction intervals, per-tenant coverage, and what
 happens to both on a customer the model has never seen.
 
+![Per-tenant coverage of 90% conformal intervals — in-distribution stores (left) and held-out tenants, zero-shot vs after 28-day  recalibration (right)](results/plots/coverage_by_store.png)
+
 Nothing here uses UKG data or UKG models. UKG's numbers below are theirs,
 quoted from their posts. Every other number is from the code in this repo.
 
@@ -86,6 +88,8 @@ settings. On volume-weighted WAPE the zero-shot comparison is a tie
 (0.150 vs 0.150): the RMSLE advantage comes from smaller families, not
 from the big sellers. Qualitatively this is UKG's story: sharing helps,
 including on tenants the model never saw, but not everywhere.
+
+![Unified vs per-store RMSLE by store — negative is unified better; red bars are the held-out tenants](results/plots/point_error_diff_by_store.png)
 
 Coverage is where the pooled average misleads. Pooled zero-shot coverage
 looks healthy: 91.4% on nominal 90% intervals, nearly identical to the
